@@ -1,5 +1,5 @@
 {
-  "name": "tea-gateway",
+  "name": "roji",
   "type": "module",
   "private": true,
   "license": "MIT",
@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "tsx watch src/main.ts",
     "typecheck": "tsc --noEmit",
+    "experiment": "tsx test/experiment.ts",
     "test": "node --import tsx --test test/*.test.ts"
   },
   "dependencies": {

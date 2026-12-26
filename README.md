@@ -1,6 +1,20 @@
-# 🍵 tea-gateway
+# 🍵 roji
+
+**露地, the garden path to the tea room.** Guests walk it, stop to wash their hands, and only then go in.
 
 An LLM gateway that decides before it spends. It speaks OpenAI's chat completions, and three guards stand between a request and a model you pay for. Built with [Green Tea](https://green-tea.expressive-tea.io), the TypeScript web framework where **your API is a graph, not a middleware chain**.
+
+> Built on `@green-tea/core` **26.11.0-rc.4**, a release candidate. This is a demo, not a product.
+
+## Abstract
+
+A budget that is checked when a request arrives and charged when the answer comes back has a hole: requests that arrive together all see the same money. We measured how large it is. With a budget for 2 calls and 50 requests at once, checking and then charging let through all 50. Setting the tokens aside in a guard let through 2.
+
+## Hypothesis
+
+> If a guard sets aside the most a request could cost before anything else runs, a client cannot spend more than its budget, however many requests arrive at once.
+
+## The subject
 
 ```ts
 @Step({ provides: 'client',      needs: ['clients', 'req'],          guard: true })  // who are you?
@@ -10,7 +24,28 @@ An LLM gateway that decides before it spends. It speaks OpenAI's chat completion
 
 Guards run first and one at a time. Nothing else on the route starts until the last one says yes, wherever they are listed. The whole decision is in [`src/guards.ts`](src/guards.ts).
 
-> Built on `@green-tea/core` **26.11.0-rc.4**, a release candidate. This is a demo, not a product.
+## Experiment
+
+- **Subject:** one client with 600 tokens an hour, and requests that cost 210 each. The budget pays for 2.
+- **Control:** the same gateway with the obvious ledger, which checks the budget and charges when the answer arrives.
+- **Treatment:** roji's ledger, which sets the tokens aside in the guard and settles the real cost afterwards.
+- **Variable:** how many requests arrive at once. We count the calls that reach the model.
+
+| Requests at once | Control: calls | Control: tokens | roji: calls | roji: tokens |
+|---|---|---|---|---|
+| 1 | 1 | 210 | 1 | 210 |
+| 2 | 2 | 420 | 2 | 420 |
+| 5 | 5 | **1050** | 2 | 420 |
+| 10 | 10 | **2100** | 2 | 420 |
+| 50 | 50 | **10500** | 2 | 420 |
+
+In bold, over the budget of 600. Measured on 2026-12-26 with Node 22.23.4 and core 26.11.0-rc.4. Repeat it with `npm run experiment`.
+
+### Discussion
+
+The result agrees with the hypothesis. The control's error grows with the number of requests, and its limit is whatever arrives before the first answer does. It also passes any test that sends one request at a time.
+
+**What this does not show.** Here the estimate matches the real cost exactly. With a real model it is a guess, and a call that costs more than its estimate can go over by the difference. The ledger lives in one process: two copies of this gateway would each have their own budget. And setting aside the maximum has a price, because a client near its limit can be refused a call that would have fitted.
 
 ## Run it
 
