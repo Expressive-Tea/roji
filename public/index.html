@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>tea-gateway</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root { color-scheme: dark; --base: #0d1117; --panel: #161b22; --line: #30363d; --ink: #e6edf3; --dim: #9aa4af; --matcha: #5fb88a; --violet: #a78bfa; --red: #ff7b72; }
+      * { box-sizing: border-box; }
+      body { margin: 0 auto; max-width: 52rem; padding: 1.5rem; background: var(--base); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+      h1 { margin: 0; font-size: 1.5rem; }
+      p { margin: .25rem 0 1rem; color: var(--dim); }
+      .row { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+      select, input { font: inherit; padding: .6rem .8rem; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+      input { flex: 1 1 14rem; }
+      button { font: inherit; font-weight: 600; padding: .6rem 1.1rem; border: 0; border-radius: 6px; background: var(--matcha); color: var(--base); cursor: pointer; }
+      button.second { background: var(--panel); color: var(--ink); border: 1px solid var(--line); }
+      :focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+      progress { width: 100%; height: .8rem; accent-color: var(--matcha); }
+      ol { list-style: none; padding: 0; display: grid; gap: .5rem; }
+      li { padding: .6rem .8rem; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--matcha); border-radius: 6px; overflow-wrap: anywhere; }
+      li.no { border-left-color: var(--red); }
+      li b { font-family: ui-monospace, Menlo, monospace; margin-right: .5rem; }
+    </style>
+  </head>
+  <body>
+    <h1>🍵 tea-gateway</h1>
+    <p>Three guards ask who you are, what you want and whether you can pay. A request they refuse never reaches the model.</p>
+    <div class="row">
+      <select id="key" aria-label="Client">
+        <option value="demo-ana">Ana, 3000 tokens an hour</option>
+        <option value="demo-bob">Bob, 600 tokens an hour</option>
+        <option value="stolen">Someone with no key</option>
+      </select>
+      <input id="text" aria-label="Message" value="How hot should the water be for sencha?" />
+    </div>
+    <div class="row">
+      <button id="one">Send</button>
+      <button id="ten" class="second">Send 10 different ones at once</button>
+    </div>
+    <label for="left" id="budget">&nbsp;</label>
+    <progress id="left" value="0" max="1"></progress>
+    <ol id="log" aria-live="polite"></ol>
+    <script type="module">
+      const $ = (id) => document.getElementById(id);
+      const auth = () => ({ authorization: `Bearer ${$('key').value}` });
+
+      async function budget() {
+        const res = await fetch('/v1/usage', { headers: auth() });
+        const usage = res.ok ? await res.json() : { remaining: 0, tokensPerHour: 1 };
+        $('left').max = usage.tokensPerHour;
+        $('left').value = usage.remaining;
+        $('budget').textContent = res.ok ? `${usage.remaining} of ${usage.tokensPerHour} tokens left this hour` : 'No budget: unknown key';
+      }
+
+      async function send(content) {
+        const res = await fetch('/v1/chat/completions', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', ...auth() },
+          body: JSON.stringify({ messages: [{ role: 'user', content }] }),
+        });
+        const body = await res.json();
+        const status = document.createElement('b');
+        status.textContent = res.status;
+        const line = document.createElement('li');
+        line.className = res.ok ? '' : 'no';
+        line.append(
+          status,
+          res.ok
+            ? `${body.choices[0].message.content} · ${res.headers.get('x-gateway-cache') === 'hit' ? 'from cache, free' : `${body.usage.total_tokens} tokens`}`
+            : body.error,
+        );
+        $('log').prepend(line);
+      }
+
+      $('one').onclick = () => send($('text').value).then(budget);
+      $('ten').onclick = () =>
+        Promise.all(Array.from({ length: 10 }, () => send(`${$('text').value} #${crypto.randomUUID().slice(0, 4)}`))).then(budget);
+      $('key').onchange = budget;
+      budget();
+    </script>
+  </body>
+</html>
